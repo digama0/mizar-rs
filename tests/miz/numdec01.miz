@@ -1,0 +1,20 @@
+:: expect: reject
+:: Soundness regression (7708e40): XCMPLX_1:12 "3 * a = a + a + a" was loaded as
+:: "2 * a = a + a + a", from which this proof of contradiction was accepted.
+environ
+
+ vocabularies XCMPLX_0, ARYTM_3, CARD_1, RELAT_1, ARYTM_1;
+ notations ORDINAL1, NUMBERS, XCMPLX_0;
+ constructors NUMBERS, XCMPLX_0, XXREAL_0, XREAL_0;
+ registrations XCMPLX_0, XXREAL_0, XREAL_0, ORDINAL1;
+ requirements SUBSET, NUMERALS, ARITHM;
+ theorems XCMPLX_1;
+
+begin
+
+theorem
+  contradiction
+proof
+  2 * 1 = 1 + 1 + 1 by XCMPLX_1:12;
+  hence thesis;
+end;
