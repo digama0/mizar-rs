@@ -1769,7 +1769,12 @@ impl MizReader<'_> {
         b"Const" => Elem::Term(Term::Const(ConstId(parse_var!()))),
         // b"InfConst" => Elem::Term(Term::Infer { nr: InferId(parse_var!()) }),
         // b"FreeVar" => Elem::Term(Term::FreeVar { nr: parse_var!() }),
-        b"Num" => Elem::Term(Term::Numeral(parse_var!())),
+        // `nr` is the numeral's value, not a 1-based index: no `parse_var!` decrement.
+        b"Num" => {
+          let nr = self.parse_nr_attr(e)?;
+          self.end_tag(buf)?;
+          Elem::Term(Term::Numeral(nr))
+        }
         b"Func" => {
           let (kind, nr) = self.get_basic_idx(&e)?;
           let args = self.parse_term_list(buf)?;
@@ -2109,5 +2114,31 @@ impl TryFrom<Elem> for Formula {
       Elem::Formula(v) => Ok(v),
       _ => Err(()),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// Regression for 7708e40: numerals were read through `parse_var!` and decremented.
+  #[test]
+  fn numeral_value_is_not_decremented() {
+    let path = std::env::temp_dir().join(format!("mizar-rs-num-{}.xml", std::process::id()));
+    let xml = r#"<?xml version="1.0"?><R><Num nr="3"/><Num nr="0"/><Var nr="1"/><Const nr="2"/></R>"#;
+    std::fs::write(&path, xml).unwrap();
+    let ctx = Constructors::default();
+    let ts = MizReader::with(File::open(&path).unwrap(), &ctx, false, |r, buf| {
+      r.read_event(buf)?;
+      Ok([r.parse_term(buf)?, r.parse_term(buf)?, r.parse_term(buf)?, r.parse_term(buf)?])
+    });
+    let _ = std::fs::remove_file(&path);
+    // Numerals keep their value (including 0); variable references are still 1-based.
+    assert!(matches!(ts.unwrap(), [
+      Some(Term::Numeral(3)),
+      Some(Term::Numeral(0)),
+      Some(Term::Bound(BoundId(0))),
+      Some(Term::Const(ConstId(1))),
+    ]));
   }
 }
